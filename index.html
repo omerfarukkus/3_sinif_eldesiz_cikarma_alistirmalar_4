@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3. Sınıf Çıkarma Oyunu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Quicksand', sans-serif;
+            touch-action: manipulation;
+            background-color: #f3f4f6; /* Açık Gri Arkaplan */
+        }
+        /* Matematik Defteri Arkaplanı */
+        .bg-notebook {
+            background-color: #fff;
+            --grid-color: #dbeafe; /* Açık Mavi Çizgiler */
+            background-image:
+                linear-gradient(var(--grid-color) 1px, transparent 1px),
+                linear-gradient(to right, var(--grid-color) 1px, transparent 1px);
+            background-size: 20px 20px;
+            background-position: -1px -1px;
+            border: 1px solid #d1d5db;
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.1);
+        }
+        .correct-animation {
+            animation: correct-pulse 0.5s ease;
+        }
+        @keyframes correct-pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        .incorrect-animation {
+            animation: incorrect-shake 0.5s ease;
+        }
+        @keyframes incorrect-shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-8px); }
+            20%, 40%, 60%, 80% { transform: translateX(8px); }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+    <div id="game-container" class="relative overflow-hidden w-full max-w-sm mx-auto bg-notebook rounded-2xl shadow-2xl p-6 space-y-5">
+        
+        <!-- Üst Bilgi: Canlar ve Soru Sayacı -->
+        <div class="flex justify-between items-center relative z-10">
+            <div id="lives" class="flex space-x-1">
+                <!-- Canlar (Kalemler) buraya eklenecek -->
+            </div>
+            <div id="question-counter" class="font-bold text-gray-500 bg-gray-100 px-4 py-2 rounded-xl">
+                Soru 1/15
+            </div>
+        </div>
+
+        <!-- Çıkarma İşlemi -->
+        <div id="question-box" class="bg-transparent rounded-2xl p-6 text-right relative z-10">
+            <div id="question-container" class="font-bold text-5xl text-gray-800 space-y-1">
+                <div id="num1">0</div>
+                <div class="flex justify-end items-center">
+                    <span>-</span>
+                    <span id="num2" class="ml-2">0</span>
+                </div>
+                <hr class="border-gray-400 border-2 w-1/2 ml-auto">
+            </div>
+        </div>
+
+        <!-- Cevap Seçenekleri -->
+        <div id="options-container" class="grid grid-cols-1 gap-4 pt-2 relative z-10">
+            <!-- Seçenekler buraya eklenecek -->
+        </div>
+    </div>
+    
+    <!-- Doğru/Yanlış Uyarısı -->
+    <div id="feedback-message" class="hidden fixed inset-0 m-auto w-64 h-24 flex items-center justify-center rounded-2xl text-white text-3xl font-bold transition-opacity duration-300 z-20"></div>
+
+    <!-- Oyun Bitti Modalı -->
+    <div id="game-over-modal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-20">
+        <div class="bg-white rounded-2xl shadow-lg p-8 text-center space-y-6 w-full max-w-sm">
+            <h2 class="text-3xl font-bold text-gray-800">Oyun Bitti!</h2>
+            <p class="text-xl text-gray-600">Toplam Puanın: <span id="final-score" class="font-bold text-indigo-600">0</span></p>
+            <button id="restart-button" class="w-full bg-indigo-600 text-white font-bold py-3 px-6 rounded-xl hover:bg-indigo-700 transition-transform transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-indigo-300">
+                Yeniden Oyna
+            </button>
+        </div>
+    </div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const livesContainer = document.getElementById('lives');
+            const questionCounter = document.getElementById('question-counter');
+            const num1El = document.getElementById('num1');
+            const num2El = document.getElementById('num2');
+            const optionsContainer = document.getElementById('options-container');
+            const gameOverModal = document.getElementById('game-over-modal');
+            const finalScoreEl = document.getElementById('final-score');
+            const restartButton = document.getElementById('restart-button');
+            const feedbackMessage = document.getElementById('feedback-message');
+
+            const TOTAL_QUESTIONS = 15;
+            const MAX_LIVES = 4;
+            let questions = [];
+            let currentQuestionIndex = 0;
+            let lives = MAX_LIVES;
+            let score = 0;
+            let isAnswerable = true;
+
+            const predefinedQuestions = [
+                { num1: 667, num2: 325 }, { num1: 461, num2: 111 }, { num1: 657, num2: 122 },
+                { num1: 887, num2: 144 }, { num1: 226, num2: 113 }, { num1: 349, num2: 217 },
+                { num1: 893, num2: 693 }, { num1: 526, num2: 415 }, { num1: 451, num2: 221 },
+                { num1: 577, num2: 536 }, { num1: 435, num2: 122 }, { num1: 248, num2: 248 },
+                { num1: 778, num2: 512 }, { num1: 258, num2: 137 }, { num1: 132, num2: 132 }
+            ];
+
+            function generateOptions(correctAnswer) {
+                const options = new Set([correctAnswer]);
+                
+                // 1. Şaşırtıcı ama yaygın bir hata olan onluk ekleme/çıkarma
+                while (options.size < 2) {
+                    const deviation = Math.random() < 0.5 ? 10 : -10;
+                    const trickyAnswer = correctAnswer + deviation;
+                    if (trickyAnswer >= 0) {
+                        options.add(trickyAnswer);
+                    }
+                }
+
+                // 2. Çok yakın bir çeldirici
+                while (options.size < 3) {
+                    const deviation = Math.floor(Math.random() * 5) + 1; // +1 to +5
+                    const closeAnswer = correctAnswer + (Math.random() < 0.5 ? deviation : -deviation);
+                     if (closeAnswer >= 0 && !options.has(closeAnswer)) {
+                        options.add(closeAnswer);
+                    }
+                }
+
+                return Array.from(options).sort(() => Math.random() - 0.5);
+            }
+
+            function showFeedback(isCorrect) {
+                if(isCorrect) {
+                    feedbackMessage.textContent = "Doğru!";
+                    feedbackMessage.className = "fixed inset-0 m-auto w-64 h-24 flex items-center justify-center rounded-2xl text-white text-3xl font-bold transition-opacity duration-300 bg-green-500 opacity-90 z-20";
+                } else {
+                    feedbackMessage.textContent = "Yanlış!";
+                    feedbackMessage.className = "fixed inset-0 m-auto w-64 h-24 flex items-center justify-center rounded-2xl text-white text-3xl font-bold transition-opacity duration-300 bg-red-500 opacity-90 z-20";
+                }
+                feedbackMessage.classList.remove('hidden');
+                setTimeout(() => {
+                    feedbackMessage.classList.add('hidden');
+                }, 1000);
+            }
+
+            function createQuestions() {
+                questions = [];
+                const shuffled = [...predefinedQuestions].sort(() => 0.5 - Math.random());
+                
+                shuffled.forEach(q => {
+                    const correctAnswer = q.num1 - q.num2;
+                    const options = generateOptions(correctAnswer);
+                    questions.push({ ...q, correctAnswer, options });
+                });
+            }
+            
+            function displayQuestion() {
+                isAnswerable = true;
+                const question = questions[currentQuestionIndex];
+                num1El.textContent = question.num1;
+                num2El.textContent = question.num2;
+                questionCounter.textContent = `Soru ${currentQuestionIndex + 1}/${TOTAL_QUESTIONS}`;
+
+                optionsContainer.innerHTML = '';
+                const colors = [
+                    'bg-sky-400',   // Mavi
+                    'bg-amber-400', // Sarı
+                    'bg-teal-400'   // Yeşil
+                ];
+                
+                question.options.forEach((option, index) => {
+                    const color = colors[index % colors.length];
+                    const button = document.createElement('button');
+                    button.textContent = option;
+                    button.dataset.answer = option;
+                    button.className = `w-full text-2xl text-white font-bold p-4 rounded-xl shadow-md transition-transform transform hover:scale-105 active:scale-100 ${color}`;
+                    button.addEventListener('click', handleOptionClick);
+                    optionsContainer.appendChild(button);
+                });
+            }
+
+            function updateLives() {
+                livesContainer.innerHTML = '';
+                for (let i = 0; i < MAX_LIVES; i++) {
+                    const pencil = document.createElement('span');
+                    // Daha güzel kalem SVG'si
+                    pencil.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="currentColor" class="w-8 h-8 transition-all duration-300 ${i < lives ? 'text-amber-400 drop-shadow-lg' : 'text-gray-300'}">
+                        <path d="M493.1 55.12l-22.62-22.62c-9.375-9.375-24.57-9.375-33.94 0l-33.94 33.94l56.56 56.56l33.94-33.94C502.5 79.68 502.5 64.49 493.1 55.12zM336.5 64L400 127.5l-239.5 239.5l-84.87 21.19c-10.37 2.625-19.62-6.625-17-17L80.5 286.1L336.5 64zM24.01 400.1l-15.12 60.5c-2.5 10 6.25 18.75 16.25 16.25l60.5-15.12L24.01 400.1z"/>
+                    </svg>`;
+
+                    livesContainer.appendChild(pencil);
+                }
+            }
+
+            function handleOptionClick(event) {
+                if (!isAnswerable) return;
+                isAnswerable = false;
+
+                const selectedButton = event.target;
+                const selectedAnswer = parseInt(selectedButton.dataset.answer);
+                const correctAnswer = questions[currentQuestionIndex].correctAnswer;
+                
+                Array.from(optionsContainer.children).forEach(btn => {
+                    btn.disabled = true;
+                    if (parseInt(btn.dataset.answer) !== correctAnswer) {
+                        btn.classList.add('opacity-50');
+                    }
+                });
+
+                if (selectedAnswer === correctAnswer) {
+                    score += 10;
+                    selectedButton.classList.add('correct-animation', 'ring-4', 'ring-white');
+                    showFeedback(true);
+                } else {
+                    lives--;
+                    selectedButton.classList.add('incorrect-animation', 'bg-red-500');
+                    const correctButton = optionsContainer.querySelector(`[data-answer='${correctAnswer}']`);
+                    if (correctButton) {
+                         correctButton.classList.remove('opacity-50');
+                         correctButton.classList.add('ring-4', 'ring-white');
+                    }
+                    updateLives();
+                    showFeedback(false);
+                }
+
+                setTimeout(() => {
+                    if (lives <= 0 || currentQuestionIndex === TOTAL_QUESTIONS - 1) {
+                        endGame();
+                    } else {
+                        currentQuestionIndex++;
+                        displayQuestion();
+                    }
+                }, 1500);
+            }
+
+            function endGame() {
+                finalScoreEl.textContent = score;
+                gameOverModal.classList.remove('hidden');
+            }
+
+            function startGame() {
+                currentQuestionIndex = 0;
+                lives = MAX_LIVES;
+                score = 0;
+                isAnswerable = true;
+                gameOverModal.classList.add('hidden');
+                
+                createQuestions();
+                updateLives();
+                displayQuestion();
+            }
+
+            restartButton.addEventListener('click', startGame);
+
+            startGame();
+        });
+    </script>
+</body>
+</html>
+
+
+
